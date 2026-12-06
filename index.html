@@ -15,7 +15,7 @@ main{max-width:1050px;margin:auto;padding:10px 18px 50px}
 .topline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 button,input,select{font:inherit}button{border:0;border-radius:13px;padding:12px 16px;background:#edf1f8;color:var(--ink);font-weight:650;cursor:pointer;touch-action:manipulation}
 button.primary{background:var(--blue);color:white}button.dark{background:#253044;color:white}button.ghost{background:transparent;border:1px solid var(--line)}button.danger{background:#fff0ed;color:#b43b2d}
-button:active{transform:scale(.985)}button:disabled{opacity:.45}
+button:active{transform:scale(.985)}button:disabled{opacity:.35;cursor:default}
 .tabs{display:flex;gap:8px;margin:15px 0 18px;flex-wrap:wrap}.tabs button.active{background:var(--ink);color:white}
 .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .child-card,.panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:17px;box-shadow:0 3px 14px #26344a08}
@@ -38,7 +38,8 @@ button:active{transform:scale(.985)}button:disabled{opacity:.45}
 input[type=text],input[type=number],input[type=password]{width:100%;border:1px solid var(--line);border-radius:11px;padding:12px;background:white;color:var(--ink)}
 label{display:block;font-size:13px;color:var(--muted);font-weight:650;margin:10px 0 6px}
 .formrow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.chore-edit{display:flex;gap:8px;align-items:center;margin:8px 0}.chore-edit input{flex:1;min-width:0}
+.chore-edit{display:flex;gap:6px;align-items:center;margin:8px 0}.chore-edit input{flex:1;min-width:0;min-height:44px}.reorder-btn{padding:9px 11px;min-width:42px;border-radius:10px;background:#f0f3f8;font-size:17px}.setting-toggle{display:flex;align-items:center;gap:10px;margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:13px;color:var(--ink);font-size:14px}.setting-toggle input{width:22px;height:22px;accent-color:var(--blue)}
+.celebration{position:fixed;z-index:9999;top:18%;left:0;pointer-events:none;animation:paradeAcross 3.2s ease-in-out forwards;white-space:nowrap;font-size:clamp(30px,7vw,54px);filter:drop-shadow(0 4px 4px #0002)}.celebration .mascots{display:flex;align-items:center;gap:8px;animation:happyBounce .32s ease-in-out infinite alternate}.celebration .message{display:inline-block;margin-top:5px;padding:7px 13px;border-radius:30px;background:#fff;color:#253044;font-size:14px;font-weight:800;box-shadow:0 3px 12px #0002;transform:translateX(10px)}@keyframes paradeAcross{from{transform:translateX(-45vw)}to{transform:translateX(110vw)}}@keyframes happyBounce{from{translate:0 0}to{translate:0 -9px}}@media(prefers-reduced-motion:reduce){.celebration{animation-duration:1ms}.celebration .mascots{animation:none}}
 .parent-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}
 .note{padding:12px 14px;border-radius:13px;background:#f1f5fb;color:#53647a;font-size:13px;line-height:1.45}
 .history-row{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
@@ -70,6 +71,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
     <div><label for="allowance">Weekly allowance per child ($)</label><input id="allowance" type="number" min="0" step=".50"></div>
     <div><label for="threshold">Completion needed (%)</label><input id="threshold" type="number" min="1" max="100" step="1"></div>
    </div>
+   <label class="setting-toggle"><input id="celebrationsEnabled" type="checkbox" checked> Show a little character parade when a chore is completed</label>
    <div id="kidEditors" class="section"></div>
    <div class="parent-actions">
     <button class="primary" id="saveSettings">Save settings</button>
@@ -87,7 +89,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
 const STORE='familyChoreBoard_v1';
 const dayNames=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const defaultState={
- version:1, allowance:5, threshold:80,
+ version:1, allowance:5, threshold:80, celebrationsEnabled:true,
  kids:[
   {name:'Child 1',emoji:'🌟',chores:['Make my bed','Brush my teeth','Get dressed','Put toys away','Put dirty clothes in hamper']},
   {name:'Child 2',emoji:'🚀',chores:['Make my bed','Brush my teeth','Put shoes away','Pick up toys','Put clothes in hamper']}
@@ -103,7 +105,9 @@ function addDays(d,n){let x=new Date(d);x.setDate(x.getDate()+n);return x}
 function weekDates(d){let start=new Date(weekStart(d)+'T12:00:00');return Array.from({length:7},(_,i)=>addDays(start,i))}
 function weekKey(d){return weekStart(d)}
 function getChecked(kid,day,task){let key=dateKey(day);return !!(state.checks[key]&&state.checks[key][kid]&&state.checks[key][kid][task])}
-function setChecked(kid,day,task,value){let key=dateKey(day);state.checks[key]??={};state.checks[key][kid]??={};state.checks[key][kid][task]=value;save();render()}
+function setChecked(kid,day,task,value){let key=dateKey(day);state.checks[key]??={};state.checks[key][kid]??={};state.checks[key][kid][task]=value;save();if(value&&state.celebrationsEnabled!==false)celebrate(kid);render()}
+function celebrate(kid){const old=document.querySelector('.celebration');if(old)old.remove();const groups=[['🦊','🐻','🦄'],['🐸','🐼','🐯']];const el=document.createElement('div');el.className='celebration';el.innerHTML='<div class="mascots">'+groups[kid%groups.length].join(' ')+'</div><div class="message">🌟 Great job, '+esc(state.kids[kid].name)+'! 🌟</div>';document.body.appendChild(el);setTimeout(()=>el.remove(),3300)}
+function moveChore(kid,from,to){collectEditorValues();const chores=state.kids[kid].chores;const order=chores.map((_,i)=>i);const [moved]=order.splice(from,1);order.splice(to,0,moved);state.kids[kid].chores=order.map(i=>chores[i]);Object.keys(state.checks).forEach(day=>{const old=state.checks[day]?.[kid];if(!old)return;const next={};order.forEach((oldIndex,newIndex)=>{if(Object.prototype.hasOwnProperty.call(old,oldIndex))next[newIndex]=old[oldIndex]});state.checks[day][kid]=next});save();renderEditors();renderBoard();renderSummary()}
 function stats(kid,d=new Date()){
  const dates=weekDates(d), total=state.kids[kid].chores.length*7;
  let done=0;dates.forEach(day=>state.kids[kid].chores.forEach((_,i)=>{if(getChecked(kid,day,i))done++}));
@@ -122,7 +126,8 @@ function renderBoard(){
  document.querySelectorAll('[data-task]').forEach(el=>el.onchange=()=>setChecked(selectedKid,selectedDate,+el.dataset.task,el.checked));
 }
 function renderSummary(){document.getElementById('summaryCards').innerHTML=state.kids.map((k,i)=>{let s=stats(i);return `<div class="child-card"><div class="child-head"><div style="display:flex;align-items:center;gap:10px"><div class="avatar">${esc(k.emoji)}</div><div><h3>${esc(k.name)}</h3><div class="sub">This week's progress</div></div></div><span class="reward ${s.earned?'':'wait'}">${s.earned?'Earned':'In progress'}</span></div><div class="statline" style="margin-top:12px"><div><div class="pct">${Math.round(s.pct)}%</div><div class="sub">${s.done}/${s.total} chores</div></div><strong>${s.earned?'$'+money(state.allowance):'Goal: '+s.needed}</strong></div><div class="progress"><span style="width:${Math.min(100,s.pct)}%;background:${s.earned?'var(--green)':'var(--blue)'}"></span></div></div>`}).join('')}
-function renderEditors(){document.getElementById('allowance').value=state.allowance;document.getElementById('threshold').value=state.threshold;document.getElementById('kidEditors').innerHTML=state.kids.map((k,i)=>`<div class="section" style="border-top:1px solid var(--line);padding-top:15px"><h3>${esc(k.emoji)} Child ${i+1}</h3><label>Name</label><input type="text" id="kidname${i}" value="${esc(k.name)}"><label>Emoji (optional)</label><input type="text" id="kemoji${i}" value="${esc(k.emoji)}" maxlength="4"><label>Daily chores</label><div id="chores${i}">${k.chores.map((t,j)=>`<div class="chore-edit"><input type="text" id="chore${i}_${j}" value="${esc(t)}"><button class="danger" data-remove="${i},${j}" aria-label="Remove chore">✕</button></div>`).join('')}</div><button class="ghost" data-add="${i}">＋ Add a chore</button></div>`).join('');
+function renderEditors(){document.getElementById('allowance').value=state.allowance;document.getElementById('threshold').value=state.threshold;document.getElementById('celebrationsEnabled').checked=state.celebrationsEnabled!==false;document.getElementById('kidEditors').innerHTML=state.kids.map((k,i)=>`<div class="section" style="border-top:1px solid var(--line);padding-top:15px"><h3>${esc(k.emoji)} Child ${i+1}</h3><label>Name</label><input type="text" id="kidname${i}" value="${esc(k.name)}"><label>Emoji (optional)</label><input type="text" id="kemoji${i}" value="${esc(k.emoji)}" maxlength="4"><label>Daily chores</label><div id="chores${i}">${k.chores.map((t,j)=>`<div class="chore-edit"><button class="reorder-btn" data-move="${i},${j},${j-1}" aria-label="Move ${esc(t)} up" ${j===0?'disabled':''}>↑</button><button class="reorder-btn" data-move="${i},${j},${j+1}" aria-label="Move ${esc(t)} down" ${j===k.chores.length-1?'disabled':''}>↓</button><input type="text" id="chore${i}_${j}" value="${esc(t)}"><button class="danger" data-remove="${i},${j}" aria-label="Remove chore">✕</button></div>`).join('')}</div><button class="ghost" data-add="${i}">＋ Add a chore</button></div>`).join('');
+ document.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>{let [i,from,to]=b.dataset.move.split(',').map(Number);if(to>=0&&to<state.kids[i].chores.length)moveChore(i,from,to)});
  document.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{let [i,j]=b.dataset.remove.split(',').map(Number);state.kids[i].chores.splice(j,1);renderEditors()});
  document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{let i=+b.dataset.add;collectEditorValues();state.kids[i].chores.push('New chore');renderEditors();document.getElementById('chore'+i+'_'+(state.kids[i].chores.length-1)).focus()});
 }
@@ -134,7 +139,7 @@ function money(n){return Number(n||0).toFixed(2).replace(/\.00$/,'')}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 document.getElementById('parentToggle').onclick=()=>{parentMode=true;document.getElementById('dashboard').classList.add('hidden');document.getElementById('parentPanel').classList.remove('hidden');renderEditors();renderHistory()};
 document.getElementById('backToBoard').onclick=()=>{parentMode=false;document.getElementById('parentPanel').classList.add('hidden');document.getElementById('dashboard').classList.remove('hidden');render()};
-document.getElementById('saveSettings').onclick=()=>{collectEditorValues();state.allowance=Math.max(0,Number(document.getElementById('allowance').value)||0);state.threshold=Math.min(100,Math.max(1,Number(document.getElementById('threshold').value)||80));save();renderEditors();render();alert('Family settings saved on this iPad.')};
+document.getElementById('saveSettings').onclick=()=>{collectEditorValues();state.celebrationsEnabled=document.getElementById('celebrationsEnabled').checked;state.allowance=Math.max(0,Number(document.getElementById('allowance').value)||0);state.threshold=Math.min(100,Math.max(1,Number(document.getElementById('threshold').value)||80));save();renderEditors();render();alert('Family settings saved on this iPad.')};
 document.getElementById('exportData').onclick=()=>{collectEditorValues();save();let blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='family-chore-backup-'+dateKey(new Date())+'.json';a.click();URL.revokeObjectURL(a.href)};
 document.getElementById('importButton').onclick=()=>document.getElementById('importFile').click();
 document.getElementById('importFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let s=JSON.parse(await f.text());if(!s.kids||!s.checks)throw Error();state=s;save();render();renderEditors();alert('Backup restored.')}catch(err){alert('That backup file could not be read.')}e.target.value=''};
