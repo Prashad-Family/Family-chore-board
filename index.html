@@ -61,7 +61,9 @@ label{display:block;font-size:13px;color:var(--muted);font-weight:650;margin:10p
 @media(prefers-reduced-motion:reduce){.celebration .character-gif{animation-duration:8s}.celebration .celebration-message{animation-duration:8s}}
 .parent-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}
 .note{padding:12px 14px;border-radius:13px;background:#f1f5fb;color:#53647a;font-size:13px;line-height:1.45}
-.history-row{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.history-row{padding:12px 0;border-bottom:1px solid var(--line)}
+.history-row button{white-space:normal}
+@media(max-width:650px){.history-row [style*='grid-template-columns:repeat(7']{overflow-x:auto}.history-row [style*='grid-template-columns:repeat(7']>div{min-width:92px}}
 footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
 @media(max-width:650px){.cards{grid-template-columns:1fr}.formrow{grid-template-columns:1fr}main{padding-left:13px;padding-right:13px}header{padding-left:16px;padding-right:16px}}
 </style>
@@ -166,8 +168,62 @@ function renderEditors(){document.getElementById('allowance').value=state.allowa
  document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{let i=+b.dataset.add;collectEditorValues();state.kids[i].chores.push('New chore');renderEditors();document.getElementById('chore'+i+'_'+(state.kids[i].chores.length-1)).focus()});
 }
 function collectEditorValues(){state.kids.forEach((k,i)=>{let n=document.getElementById('kidname'+i),e=document.getElementById('kemoji'+i);if(n)k.name=n.value.trim()||`Child ${i+1}`;if(e)k.emoji=e.value.trim()||'⭐';let arr=[];for(let j=0;j<k.chores.length;j++){let el=document.getElementById(`chore${i}_${j}`);arr.push(el?el.value.trim():k.chores[j])}k.chores=arr.filter(Boolean)})}
-function renderHistory(){let h=document.getElementById('history');if(!state.history.length){h.innerHTML='<div class="sub" style="padding:12px 0">No completed weeks archived yet. Your weekly results will appear here after a week ends.</div>';return}h.innerHTML=state.history.slice().reverse().map(w=>`<div class="history-row"><div><strong>Week of ${esc(w.week)}</strong><div class="sub">${w.results.map(r=>esc(r.name)+': '+r.done+'/'+r.total).join(' · ')}</div></div><div style="text-align:right">${w.results.map(r=>`<div style="color:${r.earned?'var(--green)':'var(--muted)'};font-weight:700">${r.earned?'$'+money(w.allowance):'Not earned'}</div>`).join('')}</div></div>`).join('')}
-function archiveOldWeeks(){let current=weekKey(new Date());let dates=Object.keys(state.checks).sort();let oldWeeks=[...new Set(dates.map(k=>weekStart(new Date(k+'T12:00:00'))))].filter(w=>w<current);oldWeeks.forEach(w=>{if(state.history.some(x=>x.week===w))return;let start=new Date(w+'T12:00:00'),results=state.kids.map((k,i)=>{let total=k.chores.length*7,done=0;weekDates(start).forEach(d=>k.chores.forEach((_,j)=>{if(getChecked(i,d,j))done++}));return {name:k.name,total,done,earned:total>0&&done/total*100>=state.threshold}});state.history.push({week:w,allowance:state.allowance,results})});if(oldWeeks.length)save()}
+let openHistoryWeek=null;
+function renderHistory(){
+ let h=document.getElementById('history');
+ if(!state.history.length){h.innerHTML='<div class="sub" style="padding:12px 0">No completed weeks archived yet. Your weekly results will appear here after a week ends.</div>';return}
+ h.innerHTML=state.history.slice().sort((a,b)=>b.week.localeCompare(a.week)).map(w=>{
+  let expanded=openHistoryWeek===w.week;
+  return `<div class="history-row" style="display:block">
+   <button class="ghost" data-history-week="${esc(w.week)}" style="width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px">
+    <span><strong>Week of ${esc(formatWeek(w.week))}</strong><span class="sub" style="display:block">${w.results.map(r=>esc(r.name)+': '+r.done+'/'+r.total+' chores').join(' · ')}</span></span>
+    <span style="text-align:right;white-space:nowrap">${w.results.map(r=>`<span style="display:block;color:${r.earned?'var(--green)':'var(--muted)'};font-weight:750">${r.earned?'$'+money(w.allowance)+' earned':'Not earned'}</span>`).join('')}<span class="sub">${expanded?'Hide ▲':'View week ▼'}</span></span>
+   </button>
+   ${expanded?historyWeekDetail(w):''}
+  </div>`;
+ }).join('');
+ document.querySelectorAll('[data-history-week]').forEach(b=>b.onclick=()=>{openHistoryWeek=openHistoryWeek===b.dataset.historyWeek?null:b.dataset.historyWeek;renderHistory()});
+}
+function formatWeek(key){return new Date(key+'T12:00:00').toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'})}
+function historyWeekDetail(w){
+ let start=new Date(w.week+'T12:00:00');
+ let savedKids=w.kidsSnapshot||state.kids.map(k=>({name:k.name,emoji:k.emoji,chores:k.chores.slice()}));
+ return `<div style="padding:12px 2px 4px">
+  <div class="note" style="margin-bottom:12px">Historical record · Read only · ${formatWeek(w.week)} – ${formatWeek(dateKey(addDays(start,6)))}</div>
+  ${savedKids.map((kid,i)=>{
+   let result=w.results[i]||{done:0,total:kid.chores.length*7,earned:false};
+   let pct=result.total?Math.round(result.done/result.total*100):0;
+   return `<div style="margin:14px 0 18px">
+    <div class="topline"><h3>${esc(kid.emoji||'⭐')} ${esc(kid.name)}</h3><strong>${pct}% · ${result.done}/${result.total} · ${result.earned?'$'+money(w.allowance)+' earned':'Allowance not earned'}</strong></div>
+    <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-top:10px">
+    ${weekDates(start).map(day=>{
+     let tasks=kid.chores.map((task,j)=>({task,done:!!(state.checks[dateKey(day)]&&state.checks[dateKey(day)][i]&&state.checks[dateKey(day)][i][j])}));
+     return `<div style="min-width:0;background:#f7f8fa;border:1px solid var(--line);border-radius:10px;padding:7px 5px">
+      <div style="font-weight:800;font-size:12px;text-align:center">${dayNames[day.getDay()]}<br>${day.getDate()}</div>
+      ${tasks.length?tasks.map(t=>`<div style="font-size:11px;line-height:1.25;margin-top:7px;overflow-wrap:anywhere;color:${t.done?'var(--green)':'var(--muted)'}">${t.done?'✓':'○'} ${esc(t.task)}</div>`).join(''):'<div class="sub" style="font-size:10px;margin-top:6px">No chores</div>'}
+     </div>`;
+    }).join('')}
+    </div>
+   </div>`;
+  }).join('')}
+ </div>`;
+}
+function archiveOldWeeks(){
+ let current=weekKey(new Date()),dates=Object.keys(state.checks).sort();
+ let oldWeeks=[...new Set(dates.map(k=>weekStart(new Date(k+'T12:00:00'))))].filter(w=>w<current);
+ oldWeeks.forEach(w=>{
+  if(state.history.some(x=>x.week===w))return;
+  let start=new Date(w+'T12:00:00');
+  let kidsSnapshot=state.kids.map(k=>({name:k.name,emoji:k.emoji,chores:k.chores.slice()}));
+  let results=state.kids.map((k,i)=>{
+   let total=k.chores.length*7,done=0;
+   weekDates(start).forEach(d=>k.chores.forEach((_,j)=>{if(getChecked(i,d,j))done++}));
+   return {name:k.name,total,done,earned:total>0&&done/total*100>=state.threshold};
+  });
+  state.history.push({week:w,allowance:state.allowance,results,kidsSnapshot});
+ });
+ if(oldWeeks.length)save();
+}
 function render(){archiveOldWeeks();renderTabs();renderDays();renderBoard();renderSummary();if(parentMode)renderEditors();renderHistory()}
 function money(n){return Number(n||0).toFixed(2).replace(/\.00$/,'')}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
